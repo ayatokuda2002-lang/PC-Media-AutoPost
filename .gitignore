@@ -1,0 +1,5 @@
+node_modules/
+logs/
+youtube_token.json
+.env
+*.log

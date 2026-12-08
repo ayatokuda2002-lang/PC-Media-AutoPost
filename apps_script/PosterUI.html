@@ -1,0 +1,319 @@
+<!-- PosterUI.html: mục "5. Đội bóng & Logo" cho form nhập kèo. Được ghép vào Index qua doGet().append(...) -->
+<div id="posterSection" class="bg-slate-950/60 border border-slate-800/80 rounded-xl p-3.5 text-xs" style="margin-bottom:1rem">
+  <h3 class="text-[11px] font-bold uppercase tracking-wider text-amber-400 mb-2.5">5. 🏆 Đội Bóng, Logo &amp; Đăng Poster Facebook</h3>
+
+  <div class="grid grid-cols-2 gap-2 mb-3">
+    <button type="button" id="posterModeFriendly" onclick="posterSetMode('friendly')" class="px-3 py-2.5 rounded-lg font-bold text-xs">⚽ Giao hữu (2 đội)</button>
+    <button type="button" id="posterModeTour" onclick="posterSetMode('tour')" class="px-3 py-2.5 rounded-lg font-bold text-xs">🏆 Đá giải (nhiều đội)</button>
+  </div>
+
+  <div id="posterFriendly" class="grid grid-cols-1 sm:grid-cols-2 gap-3"></div>
+
+  <div id="posterTour" class="hidden">
+    <p class="text-[11px] text-slate-400 mb-2">Nhập từng đội vào một ô riêng (2–12 đội). Nhớ nhập <strong>tên giải</strong> ở ô "Thuộc giải đấu / Dự án" (mục 1).</p>
+    <div id="posterTourList" class="space-y-2"></div>
+    <div class="flex flex-wrap items-center gap-2 mt-2.5">
+      <button type="button" onclick="posterAddTour()" class="px-3 py-2 bg-emerald-500/20 brand-accent-text border border-emerald-500/40 rounded-lg font-semibold">+ Thêm đội</button>
+      <span id="posterCount" class="text-slate-400"></span>
+    </div>
+  </div>
+
+  <div class="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
+    <label for="fPosterStatus" class="text-[11px] text-slate-400">Đăng poster lên Fanpage:</label>
+    <select id="fPosterStatus" class="border rounded-lg px-2.5 py-2">
+      <option value="Chưa đăng">Chưa đăng (bot sẽ tự đăng)</option>
+      <option value="">Không đăng poster</option>
+      <option value="Đã đăng">Đã đăng</option>
+      <option value="Lỗi">Lỗi</option>
+    </select>
+  </div>
+  <p class="text-[11px] text-slate-500 mt-1.5">Logo có thể bỏ trống (poster sẽ không hiện logo đội đó).</p>
+</div>
+
+<script>
+(function () {
+  var MAX = 12;
+  var mode = 'friendly';
+  var friendlySlots = [];
+  window.posterUploading = 0;
+
+  function $(id) { return document.getElementById(id); }
+
+  function thumb(url) {
+    var m = String(url || '').match(/drive\.google\.com.*[?&]id=([\w-]+)/);
+    return m ? 'https://drive.google.com/thumbnail?id=' + m[1] + '&sz=w200' : url;
+  }
+
+  function updatePreview(slot) {
+    var url = slot.dataset.logo || '';
+    var img = slot.querySelector('.poster-prev');
+    var clr = slot.querySelector('.poster-clear');
+    if (url === 'KHÔNG CÓ') {
+      img.removeAttribute('src'); img.classList.add('hidden'); clr.classList.remove('hidden');
+      setState(slot, '🚫 Không có logo (tự tạo theo tên)');
+    } else if (url) {
+      img.src = thumb(url); img.classList.remove('hidden'); clr.classList.remove('hidden');
+    } else {
+      img.removeAttribute('src'); img.classList.add('hidden'); clr.classList.add('hidden');
+    }
+
+    var pUrl = slot.dataset.photo || '';
+    var pImg = slot.querySelector('.poster-photo-prev');
+    var pClr = slot.querySelector('.poster-photo-clear');
+    if (pImg) {
+      if (pUrl === 'KHÔNG CÓ') {
+        pImg.removeAttribute('src'); pImg.classList.add('hidden'); pClr.classList.remove('hidden');
+        setState(slot, '🚫 Không có ảnh đội', '.poster-photo-state');
+      } else if (pUrl) {
+        pImg.src = thumb(pUrl); pImg.classList.remove('hidden'); pClr.classList.remove('hidden');
+      } else {
+        pImg.removeAttribute('src'); pImg.classList.add('hidden'); pClr.classList.add('hidden');
+      }
+    }
+  }
+
+  function setState(slot, text, cls) {
+    var el = slot.querySelector(cls || '.poster-state');
+    if (el) el.textContent = text || '';
+  }
+
+  function uploadFile(slot, file, kind) {
+    if (!file || !/^image\//.test(file.type)) { alert('Vui lòng chọn file ảnh!'); return; }
+    var isPhoto = kind === 'photo';
+    var stateCls = isPhoto ? '.poster-photo-state' : '.poster-state';
+    setState(slot, 'Đang xử lý ảnh...', stateCls);
+    var reader = new FileReader();
+    reader.onerror = function () { setState(slot, '', stateCls); alert('Không đọc được ảnh!'); };
+    reader.onload = function (e) {
+      var img = new Image();
+      img.onerror = function () { setState(slot, '', stateCls); alert('Ảnh không hợp lệ, hãy chọn ảnh khác!'); };
+      img.onload = function () {
+        var maxDim = isPhoto ? 1024 : 512;
+        var s = Math.min(1, maxDim / Math.max(img.width, img.height));
+        var c = document.createElement('canvas');
+        c.width = Math.max(1, Math.round(img.width * s));
+        c.height = Math.max(1, Math.round(img.height * s));
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        var keepAlpha = !isPhoto && /png|webp|gif/.test(file.type);
+        var mime = keepAlpha ? 'image/png' : 'image/jpeg';
+        var data = c.toDataURL(mime, 0.88).split(',')[1];
+        setState(slot, 'Đang tải lên...', stateCls);
+        window.posterUploading++;
+        google.script.run
+          .withSuccessHandler(function (res) {
+            window.posterUploading--;
+            if (res && res.status === 'success') {
+              slot.dataset[isPhoto ? 'photo' : 'logo'] = res.url;
+              updatePreview(slot);
+              setState(slot, '✅ Đã tải', stateCls);
+            } else {
+              setState(slot, '', stateCls);
+              alert('Tải ảnh lỗi: ' + ((res && res.message) || 'không rõ'));
+            }
+          })
+          .withFailureHandler(function (err) {
+            window.posterUploading--; setState(slot, '', stateCls);
+            alert('Tải ảnh lỗi: ' + ((err && err.message) || err));
+          })
+          .posterUploadLogo(data, (isPhoto ? 'team_' : 'logo_') + Date.now() + (keepAlpha ? '.png' : '.jpg'), mime);
+      };
+      img.src = e.target.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function buildSlot(label, placeholder, name, logo, removable, withPhoto) {
+    var d = document.createElement('div');
+    d.className = 'poster-slot bg-slate-900 border border-slate-800 rounded-lg p-2.5';
+    d.dataset.logo = logo || '';
+    d.dataset.photo = '';
+    d.innerHTML =
+      '<div class="flex items-center justify-between mb-1.5"><span class="poster-label text-[11px] font-bold text-amber-400"></span>' +
+      (removable ? '<button type="button" class="poster-del text-rose-400 text-[11px] font-semibold">✕ Xóa đội</button>' : '') + '</div>' +
+      '<input type="text" class="poster-name w-full border rounded-lg px-3 py-2.5 mb-2" />' +
+      '<div class="flex flex-wrap items-center gap-2">' +
+      '<img class="poster-prev w-12 h-12 object-contain rounded bg-slate-800 hidden" alt="" />' +
+      '<label class="px-3 py-2 bg-sky-500/20 text-sky-400 border border-sky-500/40 rounded-lg font-semibold cursor-pointer">📷 Chọn logo' +
+      '<input type="file" accept="image/*" class="poster-file hidden" /></label>' +
+      '<button type="button" class="poster-nologo px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg font-semibold">Không có</button>' +
+      '<button type="button" class="poster-clear hidden text-[11px] text-slate-400 underline">Bỏ logo</button>' +
+      '<span class="poster-state text-[11px] text-slate-400"></span></div>' +
+      (withPhoto
+        ? '<div class="flex flex-wrap items-center gap-2 mt-2 pt-2 border-t border-slate-800/80">' +
+          '<img class="poster-photo-prev w-16 h-12 object-cover rounded bg-slate-800 hidden" alt="" />' +
+          '<label class="px-3 py-2 bg-emerald-500/20 brand-accent-text border border-emerald-500/40 rounded-lg font-semibold cursor-pointer">🖼️ Chọn ảnh đội' +
+          '<input type="file" accept="image/*" class="poster-photo-file hidden" /></label>' +
+          '<button type="button" class="poster-nophoto px-2.5 py-2 bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 rounded-lg font-semibold">Không có</button>' +
+          '<button type="button" class="poster-photo-clear hidden text-[11px] text-slate-400 underline">Bỏ ảnh</button>' +
+          '<span class="poster-photo-state text-[11px] text-slate-400"></span></div>'
+        : '');
+    d.querySelector('.poster-label').textContent = label;
+    var inp = d.querySelector('.poster-name');
+    inp.placeholder = placeholder;
+    inp.value = name || '';
+    d.querySelector('.poster-file').addEventListener('change', function (ev) {
+      var f = ev.target.files && ev.target.files[0];
+      ev.target.value = '';
+      uploadFile(d, f, 'logo');
+    });
+    d.querySelector('.poster-nologo').addEventListener('click', function () { d.dataset.logo = 'KHÔNG CÓ'; updatePreview(d); });
+    d.querySelector('.poster-clear').addEventListener('click', function () { d.dataset.logo = ''; setState(d, ''); updatePreview(d); });
+    if (withPhoto) {
+      d.querySelector('.poster-photo-file').addEventListener('change', function (ev) {
+        var f = ev.target.files && ev.target.files[0];
+        ev.target.value = '';
+        uploadFile(d, f, 'photo');
+      });
+      d.querySelector('.poster-nophoto').addEventListener('click', function () { d.dataset.photo = 'KHÔNG CÓ'; updatePreview(d); });
+      d.querySelector('.poster-photo-clear').addEventListener('click', function () { d.dataset.photo = ''; setState(d, '', '.poster-photo-state'); updatePreview(d); });
+    }
+    var del = d.querySelector('.poster-del');
+    if (del) del.addEventListener('click', function () { d.remove(); renumber(); });
+    updatePreview(d);
+    return d;
+  }
+
+  function tourSlots() { return Array.prototype.slice.call($('posterTourList').querySelectorAll('.poster-slot')); }
+
+  function renumber() {
+    var slots = tourSlots();
+    slots.forEach(function (s, i) { s.querySelector('.poster-label').textContent = 'Đội ' + (i + 1); });
+    $('posterCount').textContent = slots.length + '/' + MAX + ' đội';
+  }
+
+  function addTour(name, logo) {
+    if (tourSlots().length >= MAX) { alert('Tối đa ' + MAX + ' đội!'); return; }
+    var n = tourSlots().length + 1;
+    $('posterTourList').appendChild(buildSlot('Đội ' + n, 'Tên đội ' + n + '...', name, logo, true));
+    renumber();
+  }
+  window.posterAddTour = function () { addTour('', ''); };
+
+  function slotData(s) {
+    return {
+      name: s.querySelector('.poster-name').value.trim(),
+      logo: (s.dataset.logo || '').trim(),
+      photo: (s.dataset.photo || '').trim(),
+    };
+  }
+
+  function paintModeButtons() {
+    var f = $('posterModeFriendly'), t = $('posterModeTour');
+    var on = 'brand-accent-bg', off = 'bg-slate-800 text-slate-300';
+    f.className = 'px-3 py-2.5 rounded-lg font-bold text-xs ' + (mode === 'friendly' ? on : off);
+    t.className = 'px-3 py-2.5 rounded-lg font-bold text-xs ' + (mode === 'tour' ? on : off);
+  }
+
+  var matchLabelOrig = null;
+  function applyMatchField() {
+    var m = $('fMatch');
+    if (!m) return;
+    var box = m.parentElement, label = box.querySelector('label');
+    if (matchLabelOrig === null && label) matchLabelOrig = label.textContent;
+    if (mode === 'friendly') { box.style.display = 'none'; if (label) label.textContent = matchLabelOrig; }
+    else { box.style.display = ''; if (label) label.textContent = 'Tên giải / BTC (khách hàng) *'; }
+  }
+
+  window.posterSetMode = function (m) {
+    if (m === mode) return;
+    var friendly = friendlySlots.map(slotData);
+    mode = m;
+    $('posterFriendly').classList.toggle('hidden', mode !== 'friendly');
+    $('posterTour').classList.toggle('hidden', mode !== 'tour');
+    if (mode === 'tour' && tourSlots().length === 0) {
+      addTour(friendly[0].name, friendly[0].logo);
+      addTour(friendly[1].name, friendly[1].logo);
+      addTour('', ''); addTour('', '');
+    }
+    paintModeButtons(); applyMatchField();
+  };
+
+  window.posterCollectTeams = function () {
+    var arr = mode === 'friendly' ? friendlySlots.map(slotData) : tourSlots().map(slotData);
+    return arr.filter(function (t) { return t.name; }).slice(0, MAX);
+  };
+
+  window.posterPrepareSave = function () {
+    var status = $('fPosterStatus').value;
+    var match = $('fMatch');
+    if (mode === 'friendly') {
+      var a = slotData(friendlySlots[0]).name, b = slotData(friendlySlots[1]).name;
+      if (a || b) {
+        if (!a || !b) { alert('Vui lòng nhập tên cả 2 đội (Đội A và Đội B)!'); return false; }
+        match.value = a + ' vs ' + b;
+      } else if (status === 'Chưa đăng') {
+        alert('Vui lòng nhập tên Đội A và Đội B (hoặc chọn "Không đăng poster").'); return false;
+      } else if (!match.value.trim()) {
+        alert('Vui lòng nhập tên Đội A và Đội B!'); return false;
+      }
+    } else {
+      var teams = window.posterCollectTeams();
+      if (teams.length === 1 || (teams.length === 0 && status === 'Chưa đăng')) { alert('Đá giải: cần nhập ít nhất 2 đội!'); return false; }
+      if (!match.value.trim()) { alert('Vui lòng nhập Tên giải / BTC (khách hàng)!'); return false; }
+      var proj = $('fProject').value.trim().toLowerCase();
+      if (teams.length >= 2 && (!proj || proj === 'trận lẻ')) { alert('Đá giải: hãy nhập tên giải ở ô "Thuộc giải đấu / Dự án" (mục 1).'); return false; }
+    }
+    return true;
+  };
+
+  function setFriendly(a, b) {
+    [a, b].forEach(function (t, i) {
+      var s = friendlySlots[i];
+      s.querySelector('.poster-name').value = (t && t.name) || '';
+      s.dataset.logo = (t && t.logo) || '';
+      s.dataset.photo = (t && t.photo) || '';
+      setState(s, ''); setState(s, '', '.poster-photo-state'); updatePreview(s);
+    });
+  }
+
+  function forceMode(m) {
+    mode = m === 'tour' ? 'friendly' : 'tour'; // đảo để posterSetMode chạy
+    window.posterSetMode(m);
+  }
+
+  window.posterClearTeams = function () {
+    $('posterTourList').innerHTML = '';
+    setFriendly(null, null);
+    forceMode('friendly');
+    paintModeButtons(); applyMatchField();
+    $('posterCount').textContent = '';
+    $('fPosterStatus').value = 'Chưa đăng';
+  };
+
+  window.posterLoadTeams = function (tx) {
+    var teams = (tx && tx.teams) || [];
+    $('posterTourList').innerHTML = '';
+    if (teams.length >= 3) {
+      setFriendly(null, null);
+      mode = 'friendly';
+      $('posterFriendly').classList.add('hidden'); $('posterTour').classList.remove('hidden');
+      mode = 'tour';
+      teams.slice(0, MAX).forEach(function (t) { addTour(t.name, t.logo); });
+    } else {
+      if (teams.length === 2) setFriendly(teams[0], teams[1]);
+      else {
+        var parts = String((tx && tx.match) || '').split(/\s+vs\.?\s+|\s+-\s+|\s*\/\s*/i);
+        if (parts.length === 2) setFriendly({ name: parts[0].trim() }, { name: parts[1].trim() });
+        else setFriendly(null, null);
+      }
+      forceMode('friendly');
+    }
+    paintModeButtons(); applyMatchField();
+    $('fPosterStatus').value = (tx && tx.posterStatus) || '';
+  };
+
+  function init() {
+    var sec = $('posterSection'), btn = $('btnSave');
+    if (!sec || !btn || !btn.parentNode) return;
+    btn.parentNode.insertBefore(sec, btn);
+    var box = $('posterFriendly');
+    friendlySlots = [
+      buildSlot('Đội A', 'Tên Đội A...', '', '', false, true),
+      buildSlot('Đội B', 'Tên Đội B...', '', '', false, true)
+    ];
+    friendlySlots.forEach(function (s) { box.appendChild(s); });
+    paintModeButtons(); applyMatchField();
+  }
+  init();
+})();
+</script>

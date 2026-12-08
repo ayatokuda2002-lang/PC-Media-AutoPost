@@ -1,0 +1,14 @@
+{
+  "name": "pc-media-autopost",
+  "version": "1.0.0",
+  "description": "Tự động tạo ảnh poster 16:9 (1920x1080px) bằng Puppeteer và tự động đăng lên Fanpage Facebook cho PC Media",
+  "main": "auto_post.js",
+  "scripts": {
+    "start": "node auto_post.js"
+  },
+  "dependencies": {
+    "axios": "^1.7.9",
+    "form-data": "^4.0.1",
+    "puppeteer": "^24.0.0"
+  }
+}
