@@ -502,12 +502,6 @@ async function downloadLogo(url) {
 }
 
 async function postToSinglePage(page, posterPath, caption, logoBuffers) {
-  if (logoBuffers.length === 0) {
-    const r = await uploadPhoto(page, fs.createReadStream(posterPath), path.basename(posterPath), { caption });
-    const id = r.post_id || r.id;
-    return { id, link: `https://www.facebook.com/${id}` };
-  }
-
   const mediaIds = [];
   const poster = await uploadPhoto(page, fs.createReadStream(posterPath), path.basename(posterPath), { published: 'false' });
   mediaIds.push(poster.id);
