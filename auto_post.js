@@ -328,8 +328,9 @@ async function renderPoster(browser, match, teams) {
 function buildCaption(match, teams) {
   const date = normalizeDate(match.Ngay);
   const time = normalizeTime(match.Gio);
+  const venue = match.Quan ? `${match.San} (${match.Quan})` : match.San;
   const live = match.LinkLive
-    ? `📺 XEM TRỰC TIẾP FULL HD 1080P TẠI:\n👉 ${match.LinkLive}`
+    ? `📺 XEM TRỰC TIẾP FULL HD 1080P: Link YouTube Live ở bình luận đầu tiên 👇`
     : `📺 PHÁT SÓNG TRỰC TIẾP FULL HD 1080P TRÊN FANPAGE PC MEDIA!`;
 
   let head, matchup;
@@ -351,7 +352,7 @@ function buildCaption(match, teams) {
     `🏆 Giải đấu: ${match.GiaiDau}`,
     matchup,
     `⏰ Thời gian: ${time} — Ngày ${date}`,
-    `🏟️ Địa điểm: ${match.San}`,
+    `🏟️ Địa điểm: ${venue}`,
     '',
     live,
     '',
@@ -524,8 +525,15 @@ async function postToSinglePage(page, posterPath, caption, logoBuffers) {
   return { id: res.data.id, link: `https://www.facebook.com/${res.data.id}` };
 }
 
+async function commentOnPost(page, postId, message) {
+  const params = new URLSearchParams();
+  params.append('message', message);
+  params.append('access_token', page.accessToken);
+  await axios.post(`https://graph.facebook.com/${CONFIG.FACEBOOK_GRAPH_VERSION}/${postId}/comments`, params, { timeout: 30000 });
+}
+
 /** Đăng lên tất cả Fanpage trong CONFIG.FACEBOOK_PAGES, trả về { link } tổng hợp */
-async function postToFacebook(posterPath, caption, teams) {
+async function postToFacebook(posterPath, caption, teams, linkLive) {
   const pages = getConfiguredPages();
   const logos = CONFIG.ATTACH_LOGOS_TO_POST ? teams.filter((t) => t.logo).slice(0, CONFIG.MAX_TEAMS) : [];
   const logoBuffers = [];
@@ -542,6 +550,14 @@ async function postToFacebook(posterPath, caption, teams) {
   for (const page of pages) {
     const r = await postToSinglePage(page, posterPath, caption, logoBuffers);
     console.log(`   ✅ [${page.name}]: ${r.link}`);
+    if (linkLive) {
+      try {
+        await commentOnPost(page, r.id, `🔴 LINK XEM TRỰC TIẾP FULL HD (YOUTUBE LIVE):\n👉 ${linkLive}\nAnh em bấm vào đặt nhắc nhở để không bỏ lỡ nhé! ⚽🔥`);
+        console.log(`   💬 [${page.name}]: Đã thả link YouTube ở bình luận đầu tiên.`);
+      } catch (ce) {
+        console.warn(`   ⚠️  [${page.name}] Không thả được bình luận link YouTube: ${ce.message}`);
+      }
+    }
     links.push(r.link);
   }
   return { link: links.join(' | ') };
@@ -643,7 +659,7 @@ async function main() {
           }
           const caption = buildCaption(match, teams);
           console.log('📤 Đang đăng lên Fanpage...');
-          const r = await postToFacebook(posterPath, caption, teams);
+          const r = await postToFacebook(posterPath, caption, teams, match.LinkLive);
           console.log(`🎉 Đăng thành công: ${r.link}`);
           await markPosted(match, r.link, match.LinkLive);
         } catch (e) {
