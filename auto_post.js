@@ -160,12 +160,15 @@ function extractTeams(m) {
   const teams = [];
   const cleanMedia = (val) => (/^không có$/i.test(String(val || '').trim()) ? '' : normalizeImageUrl(val));
   for (let i = 1; i <= CONFIG.MAX_TEAMS; i++) {
-    const name = (m[`Doi_${i}`] || '').trim();
-    if (!name) continue;
+    const rawName = (m[`Doi_${i}`] || '').trim();
+    const logo = cleanMedia(m[`Logo_${i}`]);
+    const photo = cleanMedia(m[`Anh_${i}`]);
+    const hasName = rawName !== '' && !/^không có$/i.test(rawName);
+    if (!hasName && !logo && !photo) continue;
     teams.push({
-      name,
-      logo: cleanMedia(m[`Logo_${i}`]),
-      photo: cleanMedia(m[`Anh_${i}`]),
+      name: hasName ? rawName : '',
+      logo,
+      photo,
     });
   }
   return teams;
@@ -250,7 +253,7 @@ async function renderPosterWithGemini(match, teams) {
   const layoutDesc =
     teams.length <= 2
       ? `2-team football Matchday broadcast poster: "${teams[0].name.toUpperCase()}" VS "${(teams[1] && teams[1].name.toUpperCase()) || ''}". Include a bold 3D metallic "MATCH DAY" headline at upper center, a "LIVE" pill top-right, "${tourStr}" pill above MATCH DAY, and a sleek frosted dark-glass bottom bar displaying both team logos, team names, "VS", date "${dateStr}", time "${timeStr}", and venue "${venueStr}".`
-      : `Football tournament Matchday poster for "${tourStr}" featuring ${teams.length} teams: ${teams.map((t) => t.name.toUpperCase()).join(', ')}. Left side: bold "MATCHDAY" headline and clean grid of all team logos/names. Right side: dramatic glowing 3D soccer ball with fire/blue energy trails. Bottom-left bar: "${dateStr} | ${timeStr} | ${venueStr}".`;
+      : `Football tournament Matchday poster for "${tourStr}" featuring ${teams.length} teams: ${teams.map((t, i) => (t.name ? t.name.toUpperCase() : `TEAM ${i + 1}`)).join(', ')}. Left side: bold "MATCHDAY" headline and clean grid of all team logos/names. Right side: dramatic glowing 3D soccer ball with fire/blue energy trails. Bottom-left bar: "${dateStr} | ${timeStr} | ${venueStr}".`;
 
   const prompt = [
     `Design a professional 16:9 (1920x1080) Vietnamese football livestream Matchday poster in dark navy, emerald, cyan neon, and gold sports broadcast style with dramatic stadium floodlights and smoke.`,
@@ -340,8 +343,11 @@ function buildCaption(match, teams) {
     head = `🔥 [TRỰC TIẾP BÓNG ĐÁ PHỦI SÀI GÒN] ${a.toUpperCase()} ⚔️ ${b.toUpperCase()} 🔥`;
     matchup = `⚔️ Cặp đấu: ${a} vs ${b}`;
   } else {
+    const namedTeams = teams.filter((t) => t.name);
     head = `🔥 [TRỰC TIẾP] ${String(match.GiaiDau).toUpperCase()} — ${teams.length} ĐỘI TRANH TÀI 🔥`;
-    matchup = `⚔️ Các đội tham dự (${teams.length} đội):\n` + teams.map((t, i) => `   ${i + 1}. ${t.name}`).join('\n');
+    matchup = namedTeams.length > 0
+      ? `⚔️ Các đội tham dự (${teams.length} đội):\n` + teams.map((t, i) => `   ${i + 1}. ${t.name || `Đội ${i + 1}`}`).join('\n')
+      : `⚔️ Quy tụ ${teams.length} đội bóng tranh tài!`;
   }
 
   return [
