@@ -330,7 +330,7 @@ function buildCaption(match, teams) {
   const time = normalizeTime(match.Gio);
   const venue = match.Quan ? `${match.San} (${match.Quan})` : match.San;
   const live = match.LinkLive
-    ? `📺 XEM TRỰC TIẾP FULL HD 1080P: Link YouTube Live ở bình luận đầu tiên 👇`
+    ? `📺 XEM TRỰC TIẾP FULL HD 1080P TẠI:\n👉 ${match.LinkLive}`
     : `📺 PHÁT SÓNG TRỰC TIẾP FULL HD 1080P TRÊN FANPAGE PC MEDIA!`;
 
   let head, matchup;
